@@ -339,6 +339,7 @@
     document.getElementById("year").textContent = new Date().getFullYear();
 
     const REPO = "gurukemarinsore/kryptonbrowser";
+    const RAW_PKG_URL = `https://raw.githubusercontent.com/${REPO}/main/package.json`;
     const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
     const RELEASES_FALLBACK = `https://github.com/${REPO}/releases`;
 
@@ -367,38 +368,62 @@
       }
     }
 
+    function applyVersionUI(tag, exeUrl) {
+      navVersion.textContent = tag;
+      metaVersion.textContent = tag;
+      btnDownload.href = exeUrl;
+      btnDownloadLabel.textContent = `Download Kryptonbrowser (${tag})`;
+    }
+
     async function loadLatestRelease() {
+      let resolvedTag = null;
+
+      // 1. Primary (Zero 60/hr limit, real-time no-store): read latest version directly from raw.githubusercontent.com
+      try {
+        const rawRes = await fetch(`${RAW_PKG_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (rawRes.ok) {
+          const pkg = await rawRes.json();
+          if (pkg && pkg.version) {
+            const clean = String(pkg.version).trim().replace(/^[vV]/, "");
+            resolvedTag = `v${clean}`;
+            const directExe = `https://github.com/${REPO}/releases/download/${resolvedTag}/kryptonbrowser.exe`;
+            applyVersionUI(resolvedTag, directExe);
+          }
+        }
+      } catch {}
+
+      // 2. Optional enrichment (date & MB size): uses api.github.com if quota is available
       try {
         const res = await fetch(API_URL, {
+          cache: "no-store",
           headers: { Accept: "application/vnd.github+json" },
         });
-        if (!res.ok) throw new Error("No release yet");
+        if (!res.ok) throw new Error("API limited or unavailable");
         const data = await res.json();
 
-        const tag = data.tag_name || "v1.2.33";
-        navVersion.textContent = tag;
-        metaVersion.textContent = tag;
-        metaDate.textContent = formatDate(data.published_at);
+        const apiTag = data.tag_name || resolvedTag;
+        if (apiTag) {
+          metaDate.textContent = formatDate(data.published_at);
+          const assets = Array.isArray(data.assets) ? data.assets : [];
+          const exeAsset =
+            assets.find((a) => a.name.toLowerCase() === "kryptonbrowser.exe") ||
+            assets.find((a) => a.name.toLowerCase().endsWith(".exe")) ||
+            assets[0];
 
-        const assets = Array.isArray(data.assets) ? data.assets : [];
-        const exeAsset =
-          assets.find((a) => a.name.toLowerCase() === "kryptonbrowser.exe") ||
-          assets.find((a) => a.name.toLowerCase().endsWith(".exe")) ||
-          assets[0];
-
-        if (exeAsset && exeAsset.browser_download_url) {
-          btnDownload.href = exeAsset.browser_download_url;
-          btnDownloadLabel.textContent = `Download Kryptonbrowser (${tag})`;
-          metaSize.textContent = formatBytes(exeAsset.size);
-        } else {
-          btnDownload.href = data.html_url || RELEASES_FALLBACK;
-          btnDownloadLabel.textContent = `Download (${tag})`;
+          if (exeAsset && exeAsset.browser_download_url) {
+            applyVersionUI(apiTag, exeAsset.browser_download_url);
+            metaSize.textContent = formatBytes(exeAsset.size);
+          } else if (!resolvedTag) {
+            applyVersionUI(apiTag, data.html_url || RELEASES_FALLBACK);
+          }
         }
       } catch {
-        navVersion.textContent = "Tersedia";
-        metaVersion.textContent = "-";
-        btnDownload.href = RELEASES_FALLBACK;
-        btnDownloadLabel.textContent = "Download Kryptonbrowser";
+        if (!resolvedTag) {
+          navVersion.textContent = "Tersedia";
+          metaVersion.textContent = "-";
+          btnDownload.href = RELEASES_FALLBACK;
+          btnDownloadLabel.textContent = "Download Kryptonbrowser";
+        }
       }
     }
 
