@@ -19,7 +19,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p docs
           if gh api "repos/${{ github.repository }}/releases/latest" > /tmp/release.json 2>/dev/null; then
             jq '{
               tag_name: .tag_name,
@@ -27,20 +26,20 @@ jobs:
               asset_name: ((.assets | map(select((.name | ascii_downcase) == "kryptonbrowser.exe")) | .[0].name) // (.assets | map(select(.name | ascii_downcase | endswith(".exe"))) | .[0].name) // "kryptonbrowser.exe"),
               size: ((.assets | map(select((.name | ascii_downcase) == "kryptonbrowser.exe")) | .[0].size) // (.assets | map(select(.name | ascii_downcase | endswith(".exe"))) | .[0].size) // 0),
               download_url: ((.assets | map(select((.name | ascii_downcase) == "kryptonbrowser.exe")) | .[0].browser_download_url) // (.assets | map(select(.name | ascii_downcase | endswith(".exe"))) | .[0].browser_download_url) // .html_url)
-            }' /tmp/release.json > docs/release.json
+            }' /tmp/release.json > release.json
           else
-            echo "{}" > docs/release.json
+            echo "{}" > release.json
           fi
-          cat docs/release.json
+          cat release.json
 
-      - name: Commit docs/release.json if changed
+      - name: Commit release.json if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/release.json
+          git add release.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore: update docs/release.json"
+            git commit -m "chore: update release.json"
             git push
           else
-            echo "No changes to docs/release.json"
+            echo "No changes to release.json"
           fi
