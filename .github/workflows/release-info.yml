@@ -1,0 +1,46 @@
+name: Update Release Info
+
+on:
+  release:
+    types: [published, edited, deleted, released]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-release-info:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch latest release metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p docs
+          if gh api "repos/${{ github.repository }}/releases/latest" > /tmp/release.json 2>/dev/null; then
+            jq '{
+              tag_name: .tag_name,
+              published_at: .published_at,
+              asset_name: ((.assets | map(select((.name | ascii_downcase) == "kryptonbrowser.exe")) | .[0].name) // (.assets | map(select(.name | ascii_downcase | endswith(".exe"))) | .[0].name) // "kryptonbrowser.exe"),
+              size: ((.assets | map(select((.name | ascii_downcase) == "kryptonbrowser.exe")) | .[0].size) // (.assets | map(select(.name | ascii_downcase | endswith(".exe"))) | .[0].size) // 0),
+              download_url: ((.assets | map(select((.name | ascii_downcase) == "kryptonbrowser.exe")) | .[0].browser_download_url) // (.assets | map(select(.name | ascii_downcase | endswith(".exe"))) | .[0].browser_download_url) // .html_url)
+            }' /tmp/release.json > docs/release.json
+          else
+            echo "{}" > docs/release.json
+          fi
+          cat docs/release.json
+
+      - name: Commit docs/release.json if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/release.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update docs/release.json"
+            git push
+          else
+            echo "No changes to docs/release.json"
+          fi
